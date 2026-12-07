@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Habit Tracker</title><meta name="theme-color" content="#275f4b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-180.png"><link rel="icon" href="./icon-192.png"></head><body>
+<style id="habit-style">
+body{margin:0;background:#f5f6f2;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#habit-app input{font-size:16px!important}
+
+#habit-app{font:14px/1.5 system-ui,-apple-system,sans-serif;color:#25332d;background:#f5f6f2;border-radius:18px;padding:16px;max-width:680px;margin:auto;box-sizing:border-box;--green:#275f4b;--line:#dce3db}#habit-app *{box-sizing:border-box}#habit-app button,#habit-app input{font:inherit}#habit-app button{cursor:pointer;border:1px solid var(--line);border-radius:9px;background:#fff;color:#25332d;padding:9px 12px;min-height:40px}#habit-app button:disabled{opacity:.4;cursor:default}#habit-app button.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}#habit-app input{min-width:0;width:100%;border:1px solid var(--line);border-radius:8px;background:white;color:#25332d;padding:9px}#habit-app input[type=date]{width:auto;max-width:100%}#habit-app h2,#habit-app h3,#habit-app p{margin:0}#habit-app h2{font-size:23px;letter-spacing:-.5px}#habit-app h3{font-size:15px;overflow-wrap:anywhere}#habit-app .muted{font-size:12px;color:#627268}#habit-app .row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}#habit-app .panel{background:white;border:1px solid var(--line);border-radius:13px;padding:14px;margin-top:12px}#habit-app .bar{height:7px;background:#e7ede7;border-radius:10px;overflow:hidden;margin:9px 0 4px}#habit-app .bar>div{background:#4b9475;height:100%;border-radius:10px;transition:width .15s}#habit-app .num{font-size:26px;font-weight:720;letter-spacing:-.7px;font-variant-numeric:tabular-nums}#habit-app .actions{display:grid;grid-template-columns:44px 1fr;gap:8px;margin-top:12px}#habit-app .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:10px}#habit-app .week button{padding:6px 2px;min-width:0;font-size:11px}#habit-app .week button.selected{border:2px solid var(--green)}#habit-app .week strong{display:block;font-size:12px}#habit-app .formgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}#habit-app label{display:block;font-size:12px;color:#627268}#habit-app label input{display:block;margin-top:4px;font-size:14px}#habit-app .wide{grid-column:1/-1}#habit-app .link{border:0;padding:5px 7px;background:transparent;min-height:32px;color:#52685a;font-size:12px}#habit-app .danger{color:#a33e3e}#habit-app pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:#202b26;color:#dcefe3;border-radius:8px;padding:12px;font-size:11px;tab-size:2}#habit-app [hidden]{display:none!important}
+</style>
+<div id="habit-app"></div>
+<script id="habit-script">
+(function boot(){
+  const root=document.getElementById('habit-app');
+  const key='habit-tracker-v1';
+  const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+  const shift=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+  const initial={items:[{id:'q',name:'資格勉強（問題数）',unit:'問',step:1,target:20},{id:'t',name:'資格勉強（時間）',unit:'分',step:5,target:30}],logs:{}};
+  let state=initial,persistent=false,day=today(),editing=null,removing=null;
+  try{const saved=localStorage.getItem(key);if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed.items)&&parsed.logs)state=parsed}localStorage.setItem(key,JSON.stringify(state));persistent=true}catch(e){}
+  const save=()=>{try{localStorage.setItem(key,JSON.stringify(state));persistent=true}catch(e){persistent=false}};
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const count=(id,date=day)=>state.logs[date]?.[id]||0;
+  const summary=date=>{const total=state.items.length;const done=state.items.filter(h=>count(h.id,date)>=h.target).length;return {total,done,pct:total?Math.round(done/total*100):0}};
+  let source='<!DOCTYPE html>\n<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Habit Tracker</title><meta name="theme-color" content="#275f4b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-180.png"><link rel="icon" href="./icon-192.png"></head><body>\n'+document.getElementById('habit-style').outerHTML+'\n<div id="habit-app"></div>\n'+document.getElementById('habit-script').outerHTML+'\n</body></html>';
+  root.innerHTML=`<div class="row"><div><div class="muted">DAILY ROUTINE</div><h2>Habit Tracker</h2></div><button id="habit-code-btn">&lt;/&gt; コード</button></div>
+  <div class="panel" id="habit-code-panel" hidden><div class="row"><h3>ソースコード（HTML / CSS / JavaScript）</h3><button id="habit-copy">コピー</button></div><pre id="habit-source"></pre><p class="muted" id="habit-copy-status"></p></div>
+  <div class="panel"><div class="row"><button id="habit-prev" aria-label="前日">‹</button><input type="date" id="habit-date" aria-label="記録日"><button id="habit-next" aria-label="翌日">›</button><button id="habit-today" class="link">今日</button></div><div id="habit-summary" style="margin-top:12px"></div><div class="week" id="habit-week"></div></div>
+  <div id="habit-items"></div><button class="primary" id="habit-add" style="width:100%;margin-top:12px">＋ 項目を追加</button>
+  <form id="habit-form" class="panel" hidden><h3 id="habit-form-title"></h3><div class="formgrid"><label class="wide">項目名<input name="name" required maxlength="60" placeholder="例：英単語"></label><label>単位<input name="unit" required maxlength="12" placeholder="問・分・回"></label><label>1タップの記録量<input name="step" type="number" min="1" max="100000" required></label><label class="wide">1日の目標<input name="target" type="number" min="1" max="100000" required></label></div><div class="row"><button type="button" id="habit-cancel">キャンセル</button><button class="primary" type="submit">保存</button></div></form><div class="panel"><h3>データ管理</h3><p class="muted" style="margin:6px 0 10px">記録は端末内に保存されます。機種変更やデータ消去に備えてバックアップしてください。</p><div class="row"><button id="habit-export">バックアップ保存</button><button id="habit-import">復元</button><input id="habit-import-file" type="file" accept=".json,application/json" hidden></div><p id="habit-backup-status" class="muted" role="status" style="margin-top:8px"></p></div><p class="muted" id="habit-status" style="margin-top:12px"></p>`;
+  const $=id=>root.querySelector('#habit-'+id);
+  $('source').textContent=source;
+  const fallbackSource=source;
+  let lastToday=today();
+  function render(){
+    $('date').value=day;const s=summary(day);
+    $('summary').innerHTML=`<div class="row"><div><div class="muted">1日の目標達成率</div><div class="num">${s.pct}%</div></div><div>${s.done} / ${s.total} 項目達成</div></div><div class="bar"><div style="width:${s.pct}%"></div></div>`;
+    $('week').innerHTML=Array.from({length:7},(_,i)=>{const d=shift(day,i-6),x=summary(d);return `<button data-date="${d}" class="${d===day?'selected':''}" aria-label="${d} ${x.pct}%">${d.slice(5).replace('-','/')}<strong>${x.pct}%</strong></button>`}).join('');
+    $('items').innerHTML=state.items.map(h=>{const n=count(h.id),pct=Math.min(100,Math.round(n/h.target*100));return `<section class="panel"><div class="row"><h3>${esc(h.name)}</h3><div><button class="link" data-action="edit" data-id="${esc(h.id)}">編集</button><button class="link danger" data-action="remove" data-id="${esc(h.id)}">${removing===h.id?'削除を確定':'削除'}</button></div></div><div class="row" style="margin-top:9px"><div><span class="num">${n}</span> <span class="muted">/ ${h.target} ${esc(h.unit)}</span></div><span class="muted">${n>=h.target?'✓ 達成':pct+'%'}</span></div><div class="bar"><div style="width:${pct}%"></div></div><div class="actions"><button data-action="minus" data-id="${esc(h.id)}" ${n===0?'disabled':''} aria-label="${h.step}${esc(h.unit)}減らす">−</button><button class="primary" data-action="plus" data-id="${esc(h.id)}">＋ ${h.step} ${esc(h.unit)}</button></div>${removing===h.id?'<p class="muted">項目と過去の記録を削除します。確定するにはもう一度押してください。</p>':''}</section>`}).join('')||'<div class="panel muted">項目を追加して記録を始めましょう。</div>';
+    $('status').textContent=persistent?'記録はこのブラウザ内に保存されます。過去の日付も編集できます。':'この環境では永続保存を確認できません。画面を閉じると記録が消える場合があります。';
+  }
+  function openForm(h){editing=h?.id||null;const f=$('form');f.hidden=false;$('form-title').textContent=h?'項目を編集':'新しい項目';f.elements.name.value=h?.name||'';f.elements.unit.value=h?.unit||'回';f.elements.step.value=h?.step||1;f.elements.target.value=h?.target||1;f.elements.name.focus()}
+  function changeDay(d){if(d){day=d;removing=null;render()}}
+  $('prev').onclick=()=>changeDay(shift(day,-1));$('next').onclick=()=>changeDay(shift(day,1));$('today').onclick=()=>changeDay(today());$('date').onchange=e=>changeDay(e.target.value);
+  $('week').onclick=e=>{const b=e.target.closest('button[data-date]');if(b)changeDay(b.dataset.date)};
+  $('items').onclick=e=>{const b=e.target.closest('button[data-action]');if(!b)return;const h=state.items.find(x=>x.id===b.dataset.id);if(!h)return;const a=b.dataset.action;if(a==='edit'){removing=null;openForm(h);render();return}if(a==='remove'){if(removing!==h.id){removing=h.id;render();return}state.items=state.items.filter(x=>x.id!==h.id);Object.values(state.logs).forEach(l=>delete l[h.id]);if(editing===h.id)$('form').hidden=true;}else{const old=count(h.id);state.logs[day]??={};state.logs[day][h.id]=Math.max(0,old+(a==='plus'?h.step:-h.step))}removing=null;save();render()};
+  $('add').onclick=()=>openForm();$('cancel').onclick=()=>{$('form').hidden=true;editing=null};
+  $('form').onsubmit=e=>{e.preventDefault();const f=e.target;const h={id:editing||('h'+Date.now()+Math.random().toString(36).slice(2,7)),name:f.elements.name.value.trim(),unit:f.elements.unit.value.trim(),step:Number(f.elements.step.value),target:Number(f.elements.target.value)};if(!h.name||!h.unit||!Number.isInteger(h.step)||!Number.isInteger(h.target)||h.step<1||h.target<1)return;if(editing)state.items=state.items.map(x=>x.id===editing?h:x);else state.items.push(h);f.hidden=true;editing=null;save();render()};
+  $('code-btn').onclick=async()=>{
+    $('code-panel').hidden=!$('code-panel').hidden;
+    if($('code-panel').hidden)return;
+    if(location.protocol==='file:'){source=fallbackSource;return;}
+    try{const names=['index.html','manifest.webmanifest','sw.js'];const files=await Promise.all(names.map(async name=>{const r=await fetch('./'+name);if(!r.ok)throw Error();return '===== '+name+' =====\n'+await r.text()}));source=files.join('\n\n');$('source').textContent=source;$('copy-status').textContent='HTML・マニフェスト・サービスワーカーのコードです。'}catch(e){$('copy-status').textContent='一部のファイルを取得できませんでした。'}
+  };
+  $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(source);$('copy-status').textContent='コピーしました。'}catch(e){$('copy-status').textContent='コード欄のテキストを選択してコピーしてください。'}};
+  // JSONバックアップ：端末からファイルへ書き出す。サーバーには送信しない。
+  $('export').onclick=()=>{
+    const blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),items:state.items,logs:state.logs},null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='habit-backup-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    $('backup-status').textContent='バックアップファイルを保存してください。';
+  };
+  function validateBackup(x){
+    const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+    const validInt=(v,max)=>Number.isSafeInteger(v)&&v>=1&&v<=max;
+    if(!obj(x)||x.version!==1||!Array.isArray(x.items)||!obj(x.logs))throw Error('バックアップ形式が正しくありません。');
+    const ids=new Set();const items=x.items.map(h=>{
+      if(!obj(h)||typeof h.id!=='string'||!/^([qt]|h[a-zA-Z0-9-]+)$/.test(h.id)||ids.has(h.id)||typeof h.name!=='string'||!h.name.trim()||h.name.length>60||typeof h.unit!=='string'||!h.unit.trim()||h.unit.length>12||!validInt(h.step,100000)||!validInt(h.target,100000))throw Error('項目データが正しくありません。');
+      ids.add(h.id);return {id:h.id,name:h.name,unit:h.unit,step:h.step,target:h.target};
+    });
+    const logs={};for(const [d,record] of Object.entries(x.logs)){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!obj(record))throw Error('日付データが正しくありません。');
+      logs[d]={};for(const [id,value] of Object.entries(record)){if(!ids.has(id)||!Number.isSafeInteger(value)||value<0)throw Error('記録データが正しくありません。');logs[d][id]=value;}
+    }return {items,logs};
+  }
+  $('import').onclick=()=>$('import-file').click();
+  $('import-file').onchange=async e=>{
+    const file=e.target.files[0];e.target.value='';if(!file)return;
+    try{if(file.size>10000000)throw Error('ファイルが大きすぎます。');const next=validateBackup(JSON.parse(await file.text()));
+      if(!confirm('現在の項目・記録をすべて置き換えます。必要なら先にバックアップしてください。復元しますか？'))return;
+      state=next;editing=null;removing=null;$('form').hidden=true;save();render();$('backup-status').textContent=persistent?'復元しました。':'復元しましたが、端末への保存に失敗しました。';
+    }catch(err){$('backup-status').textContent='復元できませんでした：'+err.message;}
+  };
+  // 起動中に日付が変わった場合、今日を表示していたときのみ翌日に切り替える。
+  function rollover(){const now=today();if(now!==lastToday){if(day===lastToday){day=now;render()}lastToday=now;}}
+  document.addEventListener('visibilitychange',rollover);window.addEventListener('focus',rollover);setInterval(rollover,30000);
+  if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  render();
+})();
+</script></body></html>
